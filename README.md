@@ -1,6 +1,6 @@
 # Kyklos
 
-Ein Auswahlrad für Windows: Taste halten, Maus in eine Richtung bewegen, loslassen – und der hinterlegte Text steht im
+Ein Auswahlrad für Windows und Mac: Taste halten, Maus in eine Richtung bewegen, loslassen – und der hinterlegte Text steht im
 Feld, in dem der Cursor schon war. Gebaut für die Praxis, damit Normalbefunde und Textbausteine in unter einer Sekunde in
 der Karteikarte stehen, ohne dass der Blick sie verlässt. Dazu Tastenkombinationen, Programme, Websites, Medientasten,
 Makros und Unterräder – eine frei belegbare Schaltzentrale, bedient wie ein Auswahlrad aus Computerspielen.
@@ -20,6 +20,44 @@ Die Exe in einen eigenen Ordner legen (z. B. `Dokumente\Kyklos` oder auf einen U
 daneben. Weil die Exe nicht signiert ist, warnt Windows beim ersten Start einer heruntergeladenen Datei: bei SmartScreen
 auf „Weitere Informationen" → „Trotzdem ausführen" klicken, oder vorher in den Dateieigenschaften „Zulassen" anhaken.
 Mehr dazu unter [Grenzen](#grenzen).
+
+### Mac
+
+**[Kyklos-…-mac.dmg aus dem neuesten Release laden](https://github.com/lollylan/Kyklos/releases/latest)** – für Macs mit
+Apple-Chip und mit Intel-Prozessor, ab macOS 13 (Ventura).
+
+1. Die `.dmg` doppelklicken. Es öffnet sich ein Fenster mit Kyklos und dem Ordner *Programme*: **Kyklos auf
+   *Programme* ziehen.** Danach das Fenster schließen und in der Seitenleiste des Finders auf das Auswerfen-Symbol
+   neben „Kyklos“ klicken.
+2. Kyklos im Ordner *Programme* doppelklicken. Weil die App nicht bei Apple registriert ist, lehnt macOS den ersten
+   Start ab („Kyklos“ kann nicht geöffnet werden). Dann: Apfel-Menü › *Systemeinstellungen* › *Datenschutz & Sicherheit*,
+   ganz nach unten scrollen und bei „Kyklos“ auf **Trotzdem öffnen** klicken, mit dem Mac-Passwort bestätigen. Das ist
+   nur einmal nötig.
+3. Kyklos öffnet ein Fenster *Kyklos einrichten*. Dort **Systemeinstellungen öffnen** klicken und unter
+   *Bedienungshilfen* den Schalter neben „Kyklos“ einschalten. Ohne diese Freigabe merkt Kyklos nicht, dass die
+   Auslösetaste gedrückt ist, und darf keinen Text einfügen. Das Fenster meldet sich, sobald alles bereit ist.
+
+Kyklos sitzt danach oben rechts in der Menüleiste (das kleine Rad) und startet bei jeder Anmeldung von selbst. Bedient
+wird es genau wie unter Windows: `^` halten (links neben der 1), Richtung, loslassen. Tastenkombinationen mit Strg aus
+einem Windows-Rad gelten auf dem Mac mit ⌘ (aus Strg + C wird ⌘C).
+
+**Einstellungen:** Klick auf das Rad in der Menüleiste › *Einstellungen …* (oder ⌘,). Das Fenster ist aufgebaut wie unter
+Windows: links die Räder, in der Mitte das Rad zum Anklicken, rechts das gewählte Segment.
+
+**Räder vom Windows-PC übernehmen:** die `Kyklos.json`, die neben `Kyklos.exe` liegt, auf den Mac kopieren (USB-Stick,
+E-Mail), dann in den Einstellungen unter *Allgemein › Konfigurationsdatei › Importieren …* wählen. Beide Versionen lesen
+dieselbe Datei. Auf dem Mac liegt sie unter `~/Library/Application Support/Kyklos/Kyklos.json`.
+
+**Updates:** Kyklos im Menüleisten-Symbol beenden, die neue `.dmg` wie oben auf *Programme* ziehen (ersetzen) und
+starten. macOS verlangt danach Schritt 2 und die Freigabe unter *Bedienungshilfen* erneut – in der Liste steht Kyklos
+dann schon, der Schalter muss nur aus- und wieder eingeschaltet werden. Das liegt daran, dass die App ohne
+kostenpflichtiges Apple-Entwicklerkonto gebaut wird.
+
+**Was auf dem Mac schon geht und was noch fehlt:** Rad, Unterräder, alle Auslöser, Text einfügen mit Lückentext (am
+Zeiger, mit Vorschau und Tastatursteuerung wie unter Windows), Abwechslung und Platzhaltern, Tastenkombinationen,
+Programme, Websites, Medientasten, Bildschirmausschnitt, Mac sperren, Makros mit Schleifen, Mausklicks und „Fenster nach
+vorn holen“, Makro-Aufnahme, Räder aus dem Internet, die Aussehen Graphit und Hell und das Einstellungsfenster. Noch
+nicht fertig: Text erkennen, KI-Anweisungen und der Schmuck der Aussehen Milchglas, Halloween und Weihnachten.
 
 ## Benutzen
 
@@ -278,7 +316,8 @@ Einstellungen ausdrücklich übernommen hast, wird er mit dem Vermerk `[Beispiel
   Code-Signatur.
 - Zum Aktualisieren erst Kyklos im Infobereich beenden (oder `Kyklos.exe --quit`), dann die neue Exe an dieselbe Stelle
   legen und starten. Läuft noch die alte, holt die neue nur deren Einstellungen nach vorn und beendet sich gleich wieder.
-- Nur Windows.
+- Auf dem Mac fehlen noch Teile, siehe [Mac](#mac). In Passwortfeldern sperrt macOS jede fremde Eingabe – dort
+  fügt Kyklos nichts ein.
 - Läuft die Praxissoftware per Fernzugriff (Remotedesktop, Citrix), sieht Kyklos nur das Fernzugriffsprogramm, nicht
   das Programm darin. Dann über einen Teil des Fenstertitels unterscheiden.
 - Manche Virenscanner beäugen Programme, die Tastatur und Maus global beobachten. Kyklos liest nur mit, ob der
@@ -312,6 +351,28 @@ fehlt es, erzeugt es der Build.
 | `tools\e2e-makro-aufnahme.ps1` | Funktionstest der Makro-Aufnahme: drückt „Aufnehmen“, tippt in ein Testfenster, drückt „Stopp“ und prüft die gespeicherten Schritte (ca. 15 s nichts anfassen) |
 | `tools\galerie-index.ps1` | Erzeugt `galerie\index.json` aus den Rad-Dateien in `galerie\raeder` |
 | `tools\import-icons.mjs` | Übernimmt weitere Liniensymbole aus Tabler oder Lucide, z. B. `node tools/import-icons.mjs tabler:bone=knochen`, und gibt die Einträge für `Icons.cs` aus |
+
+### Mac-Version bauen
+
+```bash
+mac/build.sh
+```
+
+Das Ergebnis liegt in `dist/Kyklos.app` und `dist/Kyklos-<Version>-mac.dmg`. Braucht nur die Command Line Tools von
+Apple (`xcode-select --install`), kein Xcode. Die Mac-Version ist in Swift geschrieben (`mac/Sources/Kyklos`), liest
+dasselbe Dateiformat und übernimmt beim Bauen Version (`src/App.cs`) und Liniensymbole (`src/Icons.cs`) aus der
+Windows-Version. Bei jedem veröffentlichten Release baut GitHub die `.dmg` und hängt sie an
+(`.github/workflows/mac-release.yml`).
+
+| Quelle | Inhalt |
+|---|---|
+| `mac/Sources/Kyklos/WheelView.swift`, `Overlay.swift` | Rad zeichnen, Fenster am Zeiger, Ablauf Halten → Wählen → Auslösen |
+| `mac/Sources/Kyklos/InputHook.swift` | Globale Tastatur- und Mausüberwachung (Event-Tap) auf eigenem Thread |
+| `mac/Sources/Kyklos/KeyMap.swift` | Windows-Tastencodes der Konfiguration ↔ Mac-Tasten im aktuellen Layout |
+| `mac/Sources/Kyklos/Actions.swift`, `Sender.swift` | Aktionen, Texteingabe, Zwischenablage, Programme öffnen |
+| `mac/Sources/Kyklos/Model.swift`, `TextLogic.swift` | Datenmodell, Lückentext, Abwechslung, Platzhalter |
+| `mac/Sources/Kyklos/Settings*.swift`, `UIKit.swift` | Einstellungsfenster: Räder, Inspektor mit Makro-Schritten, Allgemein |
+| `mac/Sources/Kyklos/main.swift` | `--dev-selftest` prüft Tastenzuordnung und Textlogik, `--dev-render <ordner>` rendert Rad und Symbole, `--dev-settings <ordner>` die Einstellungen als PNG |
 
 ## Lizenz
 

@@ -12,3 +12,6 @@ Kyklos.keys
 # Archive und Sichtprüfungs-Bilder aus der Entwicklung
 *.7z
 .impeccable/review/
+
+# Mac-Version: Zwischenstände von swift build
+mac/.build/
