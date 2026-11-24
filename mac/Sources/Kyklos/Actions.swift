@@ -72,8 +72,7 @@ enum ActionRunner {
             Launcher.openUrl(a.url)
         case .media:
             if a.media == "ocr" {
-                Alerts.warn("Text erkennen kommt in einer der nächsten Versionen", "Auf dem Mac ist diese Aktion noch nicht fertig.")
-                return false
+                return await TextCapture.run(hot: origin?.colorValue ?? Palette.parse(Palette.defaultColor), skin: Skin.get(st.skin))
             }
             media(a.media)
         case .delay:
@@ -81,8 +80,7 @@ enum ActionRunner {
         case .click:
             await KeySender.click(x: a.x, y: a.y, button: a.button)
         case .ai:
-            Alerts.warn("KI-Anweisungen kommen in einer der nächsten Versionen", "Auf dem Mac ist diese Aktion noch nicht fertig.")
-            return false
+            return await AiRunner.run(a, st, origin: origin, inMacro: depth > 0)
         case .focus:
             if await WindowFocus.bring(a) { break }
             NSSound.beep()

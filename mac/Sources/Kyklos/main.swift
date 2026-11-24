@@ -43,6 +43,47 @@ enum Dev {
                 }
             }
         }
+        // Milchglas über einem bunten Fenster-Hintergrund – durch dieselbe Weichzeichnung wie am Bildschirm.
+        let bgSize = CGSize(width: side, height: side)
+        let bgCtx = CGContext(data: nil, width: Int(side * 2), height: Int(side * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        bgCtx.scaleBy(x: 2, y: 2)
+        bgCtx.setFillColor(NSColor.white.cgColor); bgCtx.fill(CGRect(origin: .zero, size: bgSize))
+        for (i, col) in ["#2F6FB5", "#FF8A3D", "#5DD28B", "#AC94FF", "#15161A"].enumerated() {
+            bgCtx.setFillColor(hexColor(col)!.cgColor)
+            bgCtx.fill(CGRect(x: 40 + CGFloat(i) * 120, y: 60 + CGFloat(i % 2) * 260, width: 150, height: 260))
+        }
+        for row in 0..<18 { bgCtx.setFillColor(NSColor.darkGray.cgColor); bgCtx.fill(CGRect(x: 60, y: 30 + CGFloat(row) * 36, width: side - 160, height: 6)) }
+        let bg = bgCtx.makeImage()!
+        let gv = WheelView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        gv.skin = .milchglas
+        gv.setContent(cfg.wheels[0].slots, title: "Befunde", hint: "Mitte bricht ab")
+        gv.backdrop = Overlay.blur(bg, points: side)
+        gv.backdropRect = CGRect(origin: .zero, size: bgSize)
+        png(bgSize, to: out.appendingPathComponent("milchglas-echt.png")) { ctx in
+            ctx.translateBy(x: 0, y: side)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.saveGState()
+            ctx.translateBy(x: 0, y: side); ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(bg, in: CGRect(origin: .zero, size: bgSize))
+            ctx.restoreGState()
+            gv.render(ctx, size: bgSize)
+        }
+
+        // Das Auge ohne gewähltes Segment, Blick nach rechts oben.
+        let ev = WheelView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        ev.skin = .halloween
+        ev.setContent(cfg.wheels[0].slots, title: "Befunde", hint: "")
+        ev.gazeTarget = CGPoint(x: 120, y: -60)
+        ev.resetDecor()
+        for _ in 0..<60 { _ = ev.tick(1.0 / 60) }
+        png(CGSize(width: side, height: side), to: out.appendingPathComponent("auge.png")) { ctx in
+            ctx.setFillColor(NSColor(white: 0.93, alpha: 1).cgColor)
+            ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            ctx.translateBy(x: 0, y: side)
+            ctx.scaleBy(x: 1, y: -1)
+            ev.render(ctx, size: CGSize(width: side, height: side))
+        }
         // Alle Symbole auf einen Blick.
         let all = Icons.sections.flatMap { $0.icons }
         let cols = 12, cell: CGFloat = 56
@@ -279,7 +320,91 @@ extension Dev {
     }
 }
 
+extension Dev {
+    /// Zeichnet einen Briefausschnitt und liest ihn mit der Texterkennung.
+    static func ocrTest() {
+        let size = CGSize(width: 900, height: 330)
+        let ctx = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.scaleBy(x: 2, y: 2)
+        ctx.setFillColor(.white); ctx.fill(CGRect(origin: .zero, size: size))
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let f = NSFont(name: "Times New Roman", size: 18) ?? .systemFont(ofSize: 18)
+        let a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: NSColor.black]
+        let rows = [(20.0, "Entlassmedikation:"), (50, "Ramipril 5 mg   1-0-0"), (80, "Metoprolol 47,5 mg   1-0-1"),
+                    (140, "Kreatinin   1,1 mg/dl   0,7 – 1,2"), (170, "Hämoglobin   13,8 g/dl   12 – 16"), (230, "Größere Lücke darüber, Übergabe an den Hausarzt.")]
+        for (y, t) in rows { NSAttributedString(string: t, attributes: a).draw(at: NSPoint(x: 30, y: size.height - 40 - y)) }
+        let img = ctx.makeImage()!
+        print((try? TextCapture.recognize(img)) ?? "FEHLER")
+    }
+}
+
+extension Dev {
+    static func aiTest() async {
+        let p = AiProvider()
+        p.kind = AiKinds.ollama
+        print("lokal:", !p.external, "Adresse:", p.baseUrl)
+        do {
+            let models = try await AiClient.models(p, key: nil)
+            print("Modelle:", models)
+            p.model = models.first ?? ""
+            let t0 = Date()
+            let r = try await AiClient.complete(p, key: nil, instruction: AiTemplates.all[2].1,
+                                                text: "Das wetter ist heute schön, und wir gehn spazieren", timeout: 300)
+            print(String(format: "Antwort nach %.1f s: %@", Date().timeIntervalSince(t0), r.text))
+        } catch let e as AiError { print("Fehler:", e.message, e.help) } catch { print("Fehler:", error) }
+        for (u, exp) in [("http://192.168.178.20:11434", true), ("http://praxis-server:11434", true), ("https://ollama.example.com", false), ("http://10.1.2.3", true)] {
+            print(u, AiProvider.isLocalAddress(u) == exp ? "ok" : "FEHLER")
+        }
+    }
+}
+
+extension Dev {
+    @MainActor static func wheelLive(_ file: String, skin: String) {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        Icons.load()
+        KeyMap.refreshLayout()
+        let host = AppHost()
+        host.config = ConfigStore.defaultConfig()
+        host.config.settings.skin = skin
+        let o = Overlay(host: host)
+        o.open(host.config.wheels[0])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            if let w = NSApp.windows.first(where: { $0.isVisible && $0 is WheelPanel }) { photo(w, file) }
+            exit(0)
+        }
+        app.run()
+    }
+}
+
+extension Dev {
+    @MainActor static func toastLive() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        Icons.load()
+        func make() {
+            let t = Toast(hot: Palette.parse("#5DD28B"), skin: .graphit)
+            t.busy("v:ki", "KI arbeitet …", "Ollama")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { t.done("v:haken", "Ersetzt", "2 s", "Testtext", ms: 800) }
+        }
+        make()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { print("sichtbar nach 0,8 s:", NSApp.windows.filter { $0.isVisible }.count) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { print("sichtbar nach 2,5 s:", NSApp.windows.filter { $0.isVisible }.count); exit(0) }
+        app.run()
+    }
+}
+
 let args = CommandLine.arguments
+if args.count >= 2 && args[1] == "--dev-toast-live" { MainActor.assumeIsolated { Dev.toastLive() } }
+if args.count >= 4 && args[1] == "--dev-wheel-live" { MainActor.assumeIsolated { Dev.wheelLive(args[2], skin: args[3]) } }
+if args.count >= 2 && args[1] == "--dev-ai" {
+    let done = DispatchSemaphore(value: 0)
+    Task { await Dev.aiTest(); done.signal() }
+    done.wait()
+    exit(0)
+}
+if args.count >= 2 && args[1] == "--dev-ocr" { Dev.ocrTest(); exit(0) }
 if args.count >= 3 && args[1] == "--dev-gallery-live" { MainActor.assumeIsolated { Dev.galleryLive(args[2]) } }
 if args.count >= 2 && args[1] == "--dev-selftest" { exit(MainActor.assumeIsolated { Dev.selftest() }) }
 if args.count >= 3 && (args[1] == "--dev-fill-live" || args[1] == "--dev-counts-live") {

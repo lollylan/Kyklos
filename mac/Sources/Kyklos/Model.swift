@@ -494,13 +494,13 @@ final class Settings {
     var restoreClipboard = true
     var pasteDelayMs = 350
     var skin = Skin.defaultId
-    var providers: [JDict] = []     // KI-Anbieter – unverändert durchgereicht, bis die Mac-Version sie bearbeiten kann
+    var providers: [AiProvider] = []
     var defaultProvider = ""
 
     func toJson() -> JDict {
         var d: JDict = ["scale": scale, "tapSticky": tapSticky, "restoreCursor": restoreCursor,
                         "restoreClipboard": restoreClipboard, "pasteDelayMs": pasteDelayMs, "skin": skin]
-        if !providers.isEmpty { d["providers"] = providers }
+        if !providers.isEmpty { d["providers"] = providers.map { $0.toJson() } }
         if !defaultProvider.isEmpty { d["defaultProvider"] = defaultProvider }
         return d
     }
@@ -514,7 +514,7 @@ final class Settings {
         s.pasteDelayMs = max(50, min(3000, J.i(d, "pasteDelayMs", 350)))
         s.skin = J.s(d, "skin", Skin.defaultId)
         if !Skin.exists(s.skin) { s.skin = Skin.defaultId }
-        s.providers = J.a(d, "providers").compactMap { $0 as? JDict }
+        s.providers = J.a(d, "providers").compactMap { ($0 as? JDict).map(AiProvider.fromJson) }
         s.defaultProvider = J.s(d, "defaultProvider")
         return s
     }

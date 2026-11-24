@@ -55,7 +55,7 @@ final class NoteBox: NSView {
 
 extension SettingsWindow {
     static let segmentTypes: [ActionType] = [.none, .text, .ai, .keys, .open, .url, .media, .macro, .folder]
-    static let stepTypes: [ActionType] = [.text, .keys, .open, .url, .media, .delay, .click, .focus, .loop]
+    static let stepTypes: [ActionType] = [.text, .ai, .keys, .open, .url, .media, .delay, .click, .focus, .loop]
 
     static func posName(_ i: Int, _ n: Int) -> String {
         let names = ["Oben", "Oben rechts", "Rechts", "Unten rechts", "Unten", "Unten links", "Links", "Oben links"]
@@ -142,7 +142,7 @@ extension SettingsWindow {
                 a.media = v as! String
                 self?.slotChanged(false)
             }, top: 10)
-            if a.media == "ocr" { add(UI.help("Text erkennen funktioniert auf dem Mac noch nicht – kommt mit einer der nächsten Versionen.")) }
+            if a.media == "ocr" { add(UI.help("Beim ersten Mal fragt macOS nach der Freigabe „Bildschirmaufnahme“. Erkannt wird mit der Texterkennung von macOS – alles bleibt auf diesem Mac.")) }
         case .macro: macroPanel(a)
         case .folder:
             add(CButton("Unterrad bearbeiten") { [weak self] in self?.enterFolder(slot) }, top: 10, fill: false)
@@ -158,10 +158,7 @@ extension SettingsWindow {
                 }
             ]), fill: false)
             add(UI.help("Das Unterrad enthält danach eine Kopie. Auslöser und Programmzuordnung des Rads entfallen."))
-        case .ai:
-            add(NoteBox([UI.wrap("KI-Anweisungen funktionieren auf dem Mac noch nicht – sie kommen mit einer der nächsten Versionen. Die Anweisung bleibt gespeichert und gilt weiter unter Windows.")],
-                        color: NSColor.systemOrange.withAlphaComponent(0.15)), top: 10)
-            add(CTextArea(a.text, height: 168) { [weak self] s in a.text = s; self?.slotChanged(false) }, top: 8)
+        case .ai: aiPanel(slot)
         case .none, .delay, .click, .focus, .loop:
             break
         }
@@ -390,9 +387,7 @@ extension SettingsWindow {
             return CField(step.path, placeholder: "Programm, Datei oder Ordner") { [weak self] s in step.path = s; self?.touch() }
         case .url:
             return CField(step.url, placeholder: "https://…") { [weak self] s in step.url = s; self?.touch() }
-        case .ai:
-            return UI.vstack([UI.help("KI-Anweisungen funktionieren auf dem Mac noch nicht."),
-                              CTextArea(step.text, height: 80) { [weak self] s in step.text = s; self?.touch() }], spacing: 6)
+        case .ai: return aiStepEditor(step)
         default:
             return CTextArea(step.text, placeholder: "Text, der eingefügt wird", height: 60) { [weak self] s in step.text = s; self?.touch() }
         }

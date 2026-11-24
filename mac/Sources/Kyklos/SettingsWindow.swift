@@ -101,6 +101,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     var recBtn: NSButton?
     var recOld = ""
     var recBar: RecordBar?
+    private var ticker: Timer?
+    private var lastTick = Date()
 
     var slots: [Slot] {
         get { trail.last?.action.slots ?? wheel.slots }
@@ -160,9 +162,35 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         if !win.isVisible && !win.setFrameUsingName("KyklosEinstellungen") { win.center() }
         win.makeKeyAndOrderFront(nil)
+        updateTicker()
+    }
+
+    /// Aussehen mit Bewegung (Auge, Lichter, Schnee) brauchen auch in der Vorschau laufende Bilder – nur solange das
+    /// Fenster offen ist. Das Auge folgt dem Zeiger überall im Fenster.
+    func updateTicker() {
+        let want = preview.skin.animated && win.isVisible
+        if want == (ticker != nil) { return }
+        ticker?.invalidate()
+        ticker = nil
+        guard want else { return }
+        lastTick = Date()
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self = self, !self.win.isMiniaturized, !self.editor.isHidden else { return }
+                let now = Date(), dt = min(0.05, now.timeIntervalSince(self.lastTick))
+                self.lastTick = now
+                let m = self.preview.convert(self.win.mouseLocationOutsideOfEventStream, from: nil)
+                self.preview.gazeTarget = CGPoint(x: (m.x - self.preview.bounds.midX) / self.preview.scale, y: (m.y - self.preview.bounds.midY) / self.preview.scale)
+                if self.preview.tick(dt) { self.preview.needsDisplay = true }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        ticker = t
     }
 
     func windowWillClose(_ n: Notification) {
+        ticker?.invalidate()
+        ticker = nil
         cancelRecord()
         host.saveNow()
         // Ohne offenes Fenster gehört Kyklos nur in die Menüleiste, nicht ins Dock.

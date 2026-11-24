@@ -63,6 +63,8 @@ final class AppHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let p = problem { Alerts.warn("Kyklos", p) }
 
+        // Beim Start mit --bildschirm-freigabe: gleich unter „Aufnahme von Bildschirm & Systemaudio“ eintragen.
+        if CommandLine.arguments.contains("--bildschirm-freigabe") { ScreenShot.requestAccess() }
         if hook.start() {
             if created { showSettings() }
         } else {

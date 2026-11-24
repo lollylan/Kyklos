@@ -53,11 +53,13 @@ starten. macOS verlangt danach Schritt 2 und die Freigabe unter *Bedienungshilfe
 dann schon, der Schalter muss nur aus- und wieder eingeschaltet werden. Das liegt daran, dass die App ohne
 kostenpflichtiges Apple-Entwicklerkonto gebaut wird.
 
-**Was auf dem Mac schon geht und was noch fehlt:** Rad, Unterräder, alle Auslöser, Text einfügen mit Lückentext (am
-Zeiger, mit Vorschau und Tastatursteuerung wie unter Windows), Abwechslung und Platzhaltern, Tastenkombinationen,
-Programme, Websites, Medientasten, Bildschirmausschnitt, Mac sperren, Makros mit Schleifen, Mausklicks und „Fenster nach
-vorn holen“, Makro-Aufnahme, Räder aus dem Internet, die Aussehen Graphit und Hell und das Einstellungsfenster. Noch
-nicht fertig: Text erkennen, KI-Anweisungen und der Schmuck der Aussehen Milchglas, Halloween und Weihnachten.
+**Was auf dem Mac geht:** alles, was die Windows-Version kann – Rad, Unterräder, alle Auslöser, Lückentext,
+Abwechslung, Platzhalter, Tastenkombinationen, Programme, Websites, Medientasten, Makros mit Schleifen und Aufnahme,
+Text erkennen, KI-Anweisungen, Räder aus dem Internet, alle fünf Aussehen samt Schmuck und das Einstellungsfenster.
+Unterschiede: Text erkennen nutzt die Texterkennung von macOS (ebenfalls rein lokal; Tesseract ist nicht nötig) und
+braucht beim ersten Mal zusätzlich die Freigabe *Aufnahme von Bildschirm & Systemaudio* – dieselbe wie echtes
+Milchglas. Steht Kyklos dort nicht in der Liste, mit **+** unter der Liste aus dem Programme-Ordner hinzufügen. API-Schlüssel für KI-Anbieter
+liegen im Schlüsselbund des Macs.
 
 ## Benutzen
 

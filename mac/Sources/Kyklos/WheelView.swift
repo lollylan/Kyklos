@@ -74,6 +74,31 @@ class WheelView: NSView {
 
     var count: Int { slots.count }
 
+    // Schmuck: Uhr, Blick des Auges, Lider, Schleier über dem Auge, solange das Display Text zeigt.
+    private var time = 0.0, sinceOpen = 10.0, veil: CGFloat = 0, blinkAt = -1.0, nextBlink = 3.0
+    private var gaze = CGPoint.zero
+    var gazeTarget = CGPoint.zero       // Zeiger relativ zur Radmitte (Punkte bei Skalierung 1)
+    var backdrop: CGImage?              // Milchglas: weichgezeichneter Bildschirm hinter dem Fenster
+    var backdropRect = CGRect.zero      // wo dieses Bild in der Ansicht liegt
+    /// Größe und Deckkraft der Scheibe im letzten Bild – für das Milchglas dahinter.
+    private(set) var drawnScale: CGFloat = 1, drawnAlpha: CGFloat = 1
+
+    /// Beim Erscheinen des Rads: Das Auge schlägt sich auf, die Spinne pendelt neu aus.
+    func resetDecor() {
+        sinceOpen = motion ? 0 : 10
+        gaze = gazeTarget
+        veil = 0
+        blinkAt = -1
+        nextBlink = time + 2.5 + Double.random(in: 0..<3)
+    }
+
+    private func closure() -> CGFloat {
+        if !motion { return 0 }
+        var c = 1 - WheelView.easeOut(CGFloat(min(1, sinceOpen / SkinDecor.openEyeSeconds)))
+        if blinkAt >= 0 { c = max(c, CGFloat(sin(.pi * min(1, (time - blinkAt) / SkinDecor.blinkSeconds)))) }
+        return c
+    }
+
     static let semibold = { (s: CGFloat) in NSFont.systemFont(ofSize: s, weight: .semibold) }
     static let regular = { (s: CGFloat) in NSFont.systemFont(ofSize: s, weight: .regular) }
 
@@ -112,6 +137,26 @@ class WheelView: NSView {
             if abs(target - g) < 0.012 { g = target }
             glow[i] = g
             moving = true
+        }
+        if skin.animated {
+            time += dt
+            sinceOpen += dt
+            let v: CGFloat = hover >= 0 || flash >= 0 ? 1 : 0
+            if motion {
+                let k = CGFloat(1 - exp(-dt / 0.06))
+                gaze = CGPoint(x: gaze.x + (gazeTarget.x - gaze.x) * k, y: gaze.y + (gazeTarget.y - gaze.y) * k)
+                veil += (v - veil) * CGFloat(1 - exp(-dt / 0.05))
+                if blinkAt < 0 && time > nextBlink && veil < 0.5 { blinkAt = time }
+                if blinkAt >= 0 && time - blinkAt > SkinDecor.blinkSeconds {
+                    blinkAt = -1
+                    nextBlink = time + 2.5 + Double.random(in: 0..<4.5)
+                }
+                moving = true
+            } else {
+                moving = moving || gaze != gazeTarget || veil != v
+                gaze = gazeTarget
+                veil = v
+            }
         }
         return moving
     }
@@ -182,9 +227,11 @@ class WheelView: NSView {
         let show = deeper ? min(1, openT / 0.2) : e
         let rec = max(0, min(1, recede))
         let alpha = max(0, min(1, show * fade * (1 - rec * rec * (3 - 2 * rec))))
-        if alpha < 0.004 { return }
         let grow: CGFloat = deeper ? 0.24 : 0.06
         let s = scale * (1 - grow + grow * e) * (1 + 0.02 * (1 - fade)) * (1 - 0.08 * (1 - pow(1 - rec, 3)))
+        drawnScale = s
+        drawnAlpha = alpha
+        if alpha < 0.004 { return }
 
         ctx.saveGState()
         ctx.setAlpha(alpha)
@@ -197,6 +244,21 @@ class WheelView: NSView {
         falloff(ctx, center: CGPoint(x: 0, y: 22), inner: outer - 30, radius: outer + 60, alpha: sk.ambient, power: 2.0)
         falloff(ctx, center: CGPoint(x: 0, y: 5), inner: outer - 6, radius: outer + 10, alpha: sk.contact, power: 1.6)
 
+        // Milchglas: unter der Scheibe der weichgezeichnete Bildschirm. Er steht beim Einblenden still, nur die Scheibe
+        // wächst – wie eine Glasplatte, die über das Bild gelegt wird.
+        if sk.decor == .frost, let bd = backdrop {
+            ctx.saveGState()
+            ctx.scaleBy(x: 1 / s, y: 1 / s)
+            ctx.translateBy(x: -size.width / 2, y: -size.height / 2)
+            let r = outer * s
+            ctx.addEllipse(in: CGRect(x: size.width / 2 - r, y: size.height / 2 - r, width: 2 * r, height: 2 * r))
+            ctx.clip()
+            ctx.translateBy(x: 0, y: backdropRect.maxY + backdropRect.minY)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.interpolationQuality = .high
+            ctx.draw(bd, in: backdropRect)
+            ctx.restoreGState()
+        }
         ellipse(ctx, .zero, outer - 0.5, fill: sk.chassis, stroke: sk.rim)
         if sk.decor == .frost { ellipse(ctx, .zero, outer + 0.5, fill: nil, stroke: NSColor(white: 0, alpha: 0.2)) }
 
@@ -225,6 +287,7 @@ class WheelView: NSView {
             ctx.restoreGState()
         }
 
+        if sk.decor == .xmas { SkinDecor.drawXmas(ctx, outer: outer, time: time, motion: motion) }
         if sk.decor == .frost {
             // Lichtkante des Glases: oben hell, zu den Seiten auslaufend.
             ctx.saveGState()
@@ -249,6 +312,8 @@ class WheelView: NSView {
             ctx.setLineCap(.round)
             ctx.strokePath()
         }
+
+        if sk.decor == .eye { SkinDecor.drawSpider(ctx, outer: outer, time: time, sinceOpen: sinceOpen, motion: motion) }
 
         ctx.endTransparencyLayer()
         ctx.restoreGState()
@@ -337,9 +402,33 @@ class WheelView: NSView {
     private func drawHub(_ ctx: CGContext, _ n: Int) {
         let sk = skin
         let key = hover >= 0 && hover < n ? hover : -1
-        // Blende und eingelassenes Display: der Ring macht aus der Scheibe eine Anzeige.
-        ellipse(ctx, .zero, WheelView.hubRadius, fill: sk.bezel, stroke: sk.hubRim)
-        ellipse(ctx, .zero, WheelView.hubRadius - 4, fill: sk.hub)
+        let eye = sk.decor == .eye
+        if eye {
+            // Halloween: In der Nabe sitzt ein Auge. Zeigt das Display Text, legt sich ein Schatten darüber.
+            SkinDecor.drawEye(ctx, sk, gaze: gaze, closure: closure(), dilate: veil)
+            if veil > 0.004 {
+                ellipse(ctx, .zero, WheelView.hubRadius - 4, fill: NSColor(srgbRed: 8 / 255, green: 3 / 255, blue: 6 / 255, alpha: 176 / 255 * veil))
+            }
+            if key < 0 || veil < 0.004 { return }
+        } else {
+            // Blende und eingelassenes Display: der Ring macht aus der Scheibe eine Anzeige.
+            if sk.decor == .xmas {
+                // Messingblende um die Schneekugel.
+                ctx.saveGState()
+                ctx.addEllipse(in: CGRect(x: -WheelView.hubRadius, y: -WheelView.hubRadius, width: 2 * WheelView.hubRadius, height: 2 * WheelView.hubRadius))
+                ctx.clip()
+                let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                   colors: ["#F1D488", "#B98A35", "#7A561C", "#D7B260"].map { hexColor($0)!.cgColor } as CFArray, locations: [0, 0.45, 0.7, 1])!
+                ctx.drawLinearGradient(g, start: CGPoint(x: -0.6 * WheelView.hubRadius, y: -WheelView.hubRadius),
+                                       end: CGPoint(x: 0.6 * WheelView.hubRadius, y: WheelView.hubRadius), options: [])
+                ctx.restoreGState()
+                ellipse(ctx, .zero, WheelView.hubRadius, fill: nil, stroke: sk.hubRim)
+            } else {
+                ellipse(ctx, .zero, WheelView.hubRadius, fill: sk.bezel, stroke: sk.hubRim)
+            }
+            ellipse(ctx, .zero, WheelView.hubRadius - 4, fill: sk.hub)
+            if sk.decor == .xmas { SkinDecor.drawSnowGlobe(ctx, time: time, motion: motion) }
+        }
 
         if hubFor != key {
             hubFor = key
@@ -355,7 +444,9 @@ class WheelView: NSView {
         let th = hubTitle?.height ?? 0, dh = hubDesc?.height ?? 0
         let gap: CGFloat = th > 0 && dh > 0 ? 5 : 0
         let y = -(th + gap + dh) / 2 - 1
+        if eye { ctx.saveGState(); ctx.setAlpha(veil) }
         hubTitle?.draw(ctx, at: CGPoint(x: -64, y: y))
         hubDesc?.draw(ctx, at: CGPoint(x: -63, y: y + th + gap))
+        if eye { ctx.restoreGState() }
     }
 }

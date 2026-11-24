@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 
 /// Ein Fenster, das nie den Fokus nimmt und Klicks durchlässt.
 final class WheelPanel: NSPanel {
@@ -21,6 +22,9 @@ final class Overlay {
         let view = WheelView(frame: .zero)
         let win: WheelPanel
         var recedeAt = 0.0
+        /// Milchglas: das System zeichnet weichgezeichnet, was hinter dem Fenster liegt – ausgeschnitten auf die Scheibe.
+        let glass = NSVisualEffectView()
+        private let mask = CAShapeLayer()
 
         init() {
             win = WheelPanel(contentRect: NSRect(x: -10000, y: -10000, width: 64, height: 64),
@@ -34,7 +38,38 @@ final class Overlay {
             win.isReleasedWhenClosed = false
             win.hidesOnDeactivate = false
             win.animationBehavior = .none
-            win.contentView = view
+            let box = NSView()
+            glass.material = .fullScreenUI
+            glass.blendingMode = .behindWindow
+            glass.state = .active
+            glass.appearance = NSAppearance(named: .aqua)
+            glass.wantsLayer = true
+            glass.layer?.mask = mask
+            glass.isHidden = true
+            box.addSubview(glass)
+            box.addSubview(view)
+            win.contentView = box
+        }
+
+        /// Fenstergröße setzen; Rad und Glas füllen es.
+        func resize(_ size: NSSize) {
+            view.frame = NSRect(origin: .zero, size: size)
+            glass.frame = view.frame
+        }
+
+        /// Glas auf die Scheibe zuschneiden, wie sie gerade gezeichnet ist (wächst beim Öffnen mit).
+        func syncGlass() {
+            // Nur als Ersatz, wenn es kein eigenes Bild vom Bildschirm gibt (Freigabe „Bildschirmaufnahme“ fehlt).
+            let on = view.skin.decor == .frost && view.backdrop == nil && view.drawnAlpha > 0.004
+            glass.isHidden = !on
+            guard on else { return }
+            let r = view.outer * view.drawnScale
+            let c = CGPoint(x: glass.bounds.midX, y: glass.bounds.midY)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            mask.path = CGPath(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r), transform: nil)
+            CATransaction.commit()
+            glass.alphaValue = view.drawnAlpha
         }
 
         var showing: Bool { win.isVisible }
@@ -43,6 +78,7 @@ final class Overlay {
             guard win.isVisible else { return }
             view.fade = 0
             view.display()
+            glass.isHidden = true
             win.orderOut(nil)
         }
     }
@@ -60,6 +96,10 @@ final class Overlay {
     private var dwell = -1
     private var timer: Timer?
     private var motion = true
+    private var backdrop: CGImage?           // Milchglas: der Bildschirm, wie er vor dem Öffnen aussah
+    private var backdropOf = CGRect.zero     // abgegriffener Bereich, Ursprung oben links
+    private var capturing = false
+    private var serial = 0                   // zählt die Öffnungen – eine späte Aufnahme gehört nur zu ihrer
 
     init(host: AppHost) {
         self.host = host
@@ -76,6 +116,8 @@ final class Overlay {
         scale = CGFloat(host.config.settings.scale)
         origin = KeySender.mouseLocation
         downAt = now
+        backdrop = nil
+        serial += 1
         show(wheel.slots, title: wheel.name, at: origin, mode: .held)
     }
 
@@ -115,6 +157,32 @@ final class Overlay {
         self.slots = slots
         let outer = WheelView.outerFor(slots.count)
 
+        // Milchglas: einmal pro Öffnen abgreifen, solange das Rad noch nicht auf dem Bildschirm liegt – ein Bereich um den
+        // Zeiger, der auch Unterräder abdeckt. Unterräder nutzen dasselbe Bild.
+        // Die Aufnahme braucht einen Augenblick: Bis sie da ist, steht das Ersatzglas, dann liegt das echte darunter.
+        if skin.decor == .frost && backdrop == nil && !capturing && CGPreflightScreenCaptureAccess(), let (_, sr) = Overlay.screen(at: p) {
+            let reach = 2 * WheelView.halfExtent * scale
+            let rect = CGRect(x: p.x - reach, y: p.y - reach, width: 2 * reach, height: 2 * reach).intersection(sr)
+            backdropOf = rect
+            capturing = true
+            let session = serial
+            Task { @MainActor [weak self] in
+                let shot = await ScreenShot.grab(rect)
+                let img = shot.flatMap { Overlay.blur($0, points: rect.width) }
+                guard let self = self else { return }
+                self.capturing = false
+                guard self.serial == session, self.mode != .closed, let i = img else { return }
+                self.backdrop = i
+                for l in self.layers where l.view.skin.decor == .frost {
+                    let origin = CGPoint(x: l.win.frame.minX, y: (NSScreen.screens.first?.frame.height ?? 0) - l.win.frame.maxY)
+                    l.view.backdrop = i
+                    l.view.backdropRect = CGRect(x: rect.minX - origin.x, y: rect.minY - origin.y, width: rect.width, height: rect.height)
+                    l.view.display()
+                    l.syncGlass()
+                }
+            }
+        }
+
         // Die Scheibe bleibt ganz auf dem Bildschirm; rückt die Mitte, kommt der Zeiger mit.
         var c = p
         if let (_, r) = Overlay.screen(at: p) {
@@ -137,13 +205,20 @@ final class Overlay {
         v.deeper = sub
         openDuration = sub ? Overlay.subOpenSeconds : Overlay.openSeconds
         v.setContent(slots, title: title, hint: "Mitte bricht ab")
+        v.gazeTarget = CGPoint(x: (p.x - c.x) / scale, y: (p.y - c.y) / scale)
+        let halfWin = ceil(WheelView.halfExtent * scale)
+        v.backdrop = skin.decor == .frost ? backdrop : nil
+        v.backdropRect = CGRect(x: backdropOf.minX - (c.x - halfWin), y: backdropOf.minY - (c.y - halfWin),
+                                width: backdropOf.width, height: backdropOf.height)
+        v.resetDecor()
 
         let half = ceil(WheelView.halfExtent * scale)
         let primaryH = NSScreen.screens.first?.frame.height ?? 0
         let frame = NSRect(x: c.x - half, y: primaryH - c.y - half, width: 2 * half, height: 2 * half)
         cur.win.setFrame(frame, display: false)
-        v.frame = NSRect(origin: .zero, size: frame.size)
+        cur.resize(frame.size)
         v.display()
+        cur.syncGlass()
         cur.win.orderFrontRegardless()
 
         mode = m
@@ -155,6 +230,18 @@ final class Overlay {
             RunLoop.main.add(t, forMode: .common)
             timer = t
         }
+    }
+
+    nonisolated(unsafe) private static let ci = CIContext(options: [.useSoftwareRenderer: false])
+
+    /// Verkleinert ein Bildschirmbild und zeichnet es weich – wie unter Windows (src/Backdrop.cs), rund 20 Punkte.
+    nonisolated static func blur(_ shot: CGImage, points: CGFloat) -> CGImage? {
+        let rect = CGRect(x: 0, y: 0, width: points, height: points)
+        let k: CGFloat = 1.0 / 6 * rect.width / CGFloat(shot.width) * 2      // auf ein Drittel der Punktgröße
+        var img = CIImage(cgImage: shot).transformed(by: CGAffineTransform(scaleX: k, y: k))
+        let extent = img.extent
+        img = img.clampedToExtent().applyingGaussianBlur(sigma: 20 * k * CGFloat(shot.width) / rect.width).cropped(to: extent)
+        return ci.createCGImage(img, from: extent)
     }
 
     /// Segment unter dem Zeiger, frisch gemessen (-1 = Mitte).
@@ -177,7 +264,8 @@ final class Overlay {
             else {
                 o.view.recede = CGFloat(t)
                 _ = o.view.tick(dt)
-                o.view.needsDisplay = true
+                o.view.display()
+                o.syncGlass()
             }
         }
 
@@ -187,7 +275,8 @@ final class Overlay {
             else {
                 view.fade = CGFloat(1 - t * t)
                 _ = view.tick(dt)
-                view.needsDisplay = true
+                view.display()
+                cur.syncGlass()
             }
         } else if mode != .closed { steer(t0, dt) }
 
@@ -205,6 +294,7 @@ final class Overlay {
         v.hover = hover
         v.pointerOn = hover >= 0
         v.pointerAngle = angle
+        v.gazeTarget = CGPoint(x: cos(angle) * dist, y: sin(angle) * dist)
 
         // Unterrad: am Außenrand sofort, sonst nach kurzem Verweilen auf der Taste.
         if hover >= 0 && slots[hover].action.type == .folder && slots[hover].action.slots.count >= Wheel.minSlots {
@@ -217,7 +307,10 @@ final class Overlay {
             }
         } else { dwell = -1 }
 
-        if v.tick(dt) || dirty { v.needsDisplay = true }
+        if v.tick(dt) || dirty {
+            v.display()
+            cur.syncGlass()
+        }
     }
 
     func onTriggerUp() {

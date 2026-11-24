@@ -59,10 +59,21 @@ final class SkinChip: NSView {
             ctx.setFillColor((i == 0 ? Palette.parse(Palette.defaultColor) : skin.key).cgColor)
             ctx.fillPath()
         }
-        ctx.setFillColor(skin.bezel.cgColor)
-        ctx.fillEllipse(in: CGRect(x: -hub, y: -hub, width: 2 * hub, height: 2 * hub))
-        ctx.setFillColor(skin.hub.cgColor)
-        ctx.fillEllipse(in: CGRect(x: -hub + 4, y: -hub + 4, width: 2 * hub - 8, height: 2 * hub - 8))
+        ctx.saveGState()
+        let h = hub / WheelView.hubRadius
+        ctx.scaleBy(x: h, y: h)
+        if skin.decor == .eye {
+            SkinDecor.drawEye(ctx, skin, gaze: CGPoint(x: 40, y: 18), closure: 0, dilate: 0.2)
+        } else {
+            let R = WheelView.hubRadius
+            ctx.setFillColor((skin.decor == .xmas ? hexColor("#B98A35")! : skin.bezel).cgColor)
+            ctx.fillEllipse(in: CGRect(x: -R, y: -R, width: 2 * R, height: 2 * R))
+            ctx.setFillColor(skin.hub.cgColor)
+            ctx.fillEllipse(in: CGRect(x: -R + 6, y: -R + 6, width: 2 * R - 12, height: 2 * R - 12))
+            if skin.decor == .xmas { SkinDecor.drawSnowGlobe(ctx, time: 0, motion: false) }
+        }
+        ctx.restoreGState()
+        if skin.decor == .xmas { SkinDecor.drawXmas(ctx, outer: outer, time: 0, motion: false) }
         ctx.restoreGState()
     }
 
@@ -92,6 +103,11 @@ extension SettingsWindow {
         section("Aussehen")
         var chips: [SkinChip] = []
         let skinHelp = UI.help(Skin.get(st.skin).note)
+        let frostGrant = CButton("Freigabe einrichten …") { ScreenShot.requestAccess() }
+        let frostNote = NoteBox([UI.wrap("Für echtes Milchglas braucht Kyklos die Freigabe „Aufnahme von Bildschirm & Systemaudio“ – dieselbe wie für „Text erkennen“. Damit schimmert der Bildschirm weichgezeichnet durch das Rad. Ohne sie zeigt Kyklos ein helleres Ersatzglas. Nach dem Einschalten Kyklos einmal neu starten."), frostGrant],
+                                color: NSColor.systemOrange.withAlphaComponent(0.13))
+        let showFrostNote = { (id: String) in frostNote.isHidden = !(Skin.get(id).decor == .frost && !CGPreflightScreenCaptureAccess()) }
+        showFrostNote(st.skin)
         for sk in Skin.all {
             let c = SkinChip(sk)
             c.selected = sk.id == st.skin
@@ -100,13 +116,14 @@ extension SettingsWindow {
                 for x in chips { x.selected = x === c }
                 self.cfg.settings.skin = sk.id
                 skinHelp.stringValue = sk.note
+                showFrostNote(sk.id)
                 self.preview.skin = sk
+                self.updateTicker()
                 self.touch()
             }
             chips.append(c)
         }
-        let decorNote = UI.help("Den Schmuck von Milchglas, Halloween und Weihnachten (Glas, Auge, Lichterkette) zeichnet die Mac-Version noch nicht – bis dahin erscheinen sie in ihren Farben ohne Schmuck.")
-        row(UI.vstack([UI.hstack([UI.hstack(chips, spacing: 6), UI.spacer()]), skinHelp, decorNote], spacing: 10))
+        row(UI.vstack([UI.hstack([UI.hstack(chips, spacing: 6), UI.spacer()]), skinHelp, frostNote], spacing: 10))
 
         section("Bedienung")
         row(CSwitch("Kurzes Antippen hält das Rad offen",
@@ -147,9 +164,7 @@ extension SettingsWindow {
         row(UI.hstack([delayText, delay, UI.label("ms", color: .secondaryLabelColor)], spacing: 8))
 
         section("KI-Anbieter")
-        row(UI.help(cfg.settings.providers.isEmpty
-            ? "KI-Anweisungen kommen auf dem Mac mit einer der nächsten Versionen."
-            : "KI-Anweisungen kommen auf dem Mac mit einer der nächsten Versionen. Die \(cfg.settings.providers.count == 1 ? "eingerichtete Verbindung bleibt" : "\(cfg.settings.providers.count) eingerichteten Verbindungen bleiben") in der Konfiguration erhalten."))
+        stack.addArrangedSubview(providerSection())
 
         section("System")
         row(CSwitch("Beim Anmelden starten",
@@ -185,10 +200,16 @@ extension SettingsWindow {
 
     func loadGeneral() {
         guard let g = generalView else { return }
+        let keep = (g.subviews.first as? NSScrollView)?.contentView.bounds.origin
         g.removeFromSuperview()
         let n = buildGeneral()
         right.pin(n)
         generalView = n
+        if let k = keep, let sv = n.subviews.first as? NSScrollView {
+            n.layoutSubtreeIfNeeded()
+            sv.contentView.scroll(to: k)
+            sv.reflectScrolledClipView(sv.contentView)
+        }
     }
 
     private func exportAll() {
