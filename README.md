@@ -363,8 +363,13 @@ mac/build.sh
 Das Ergebnis liegt in `dist/Kyklos.app` und `dist/Kyklos-<Version>-mac.dmg`. Braucht nur die Command Line Tools von
 Apple (`xcode-select --install`), kein Xcode. Die Mac-Version ist in Swift geschrieben (`mac/Sources/Kyklos`), liest
 dasselbe Dateiformat und übernimmt beim Bauen Version (`src/App.cs`) und Liniensymbole (`src/Icons.cs`) aus der
-Windows-Version. Bei jedem veröffentlichten Release baut GitHub die `.dmg` und hängt sie an
-(`.github/workflows/mac-release.yml`).
+Windows-Version. Zum Release gehört die `.dmg` neben `Kyklos.exe`: auf dem Mac `mac/build.sh` ausführen und
+`dist/Kyklos-<Version>-mac.dmg` beim Bearbeiten des Releases in *Attach binaries* ziehen.
+
+Liegt im Schlüsselbund ein Zertifikat „Kyklos Entwicklung“ (selbst erstellt, kostenlos), signiert `build.sh` damit;
+dann behält macOS die Freigaben *Bedienungshilfen* und *Bildschirmaufnahme* über Neubauten hinweg. Ohne Zertifikat wird
+ad hoc signiert, und die Freigaben müssen nach jedem Neubau neu erteilt werden – bleiben dabei veraltete Einträge
+hängen, hilft `tccutil reset Accessibility de.asklaion.kyklos` bzw. `tccutil reset ScreenCapture de.asklaion.kyklos`.
 
 | Quelle | Inhalt |
 |---|---|
